@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101827">
+<title>Session Tracker</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="app">
+<header><div><small>NUR AUF DIESEM GERÄT</small><h1>Session Tracker</h1></div><span class="local">● Lokal</span></header>
+<section class="timer-card">
+<small>AKTUELLE SITZUNG</small><div id="timer">00:00:00</div><p id="state">Keine Sitzung aktiv</p>
+<div class="buttons"><button id="start">Sitzung starten</button><button id="stop" disabled>Sitzung beenden</button></div>
+</section>
+<section class="stats">
+<article><small>Sitzungen</small><strong id="count">0</strong></article>
+<article><small>Gesamtzeit</small><strong id="total">0 min</strong></article>
+<article><small>Längste</small><strong id="longest">–</strong></article>
+<article><small>Durchschnitt</small><strong id="average">–</strong></article>
+</section>
+<section class="history">
+<div class="history-head"><div><small>DEINE AUFZEICHNUNGEN</small><h2>Verlauf</h2></div><button class="secondary" id="export">Export</button></div>
+<div class="table-scroll"><table><thead><tr><th>#</th><th>Start</th><th>Ende</th><th>Dauer</th></tr></thead><tbody id="rows"><tr><td colspan="4" class="empty">Noch keine Einträge.</td></tr></tbody></table></div>
+<p class="hint">Gespeichert werden Datum und Uhrzeit inklusive Sekunden. Die Anzeige verwendet die lokale Gerätezeit.</p>
+</section>
+<section class="privacy"><b>🔒 Deine Daten bleiben auf diesem Handy.</b><p>Kein Konto und keine Cloud. Lösche die Browserdaten nicht. Erstelle regelmässig einen CSV-Export als Sicherung.</p></section>
+<footer><button id="clear" class="link">Alle lokalen Daten löschen</button></footer>
+</main>
+<script>
+(()=>{
+const $=id=>document.getElementById(id), KEY="session-tracker-v1";
+let data=[],timer=null;
+try{data=JSON.parse(localStorage.getItem(KEY)||"[]");if(!Array.isArray(data))data=[]}catch{data=[]}
+const save=()=>localStorage.setItem(KEY,JSON.stringify(data));
+const secs=r=>Math.max(0,Math.floor(((r.end?Date.parse(r.end):Date.now())-Date.parse(r.start))/1000));
+const dur=n=>{n=Math.max(0,Math.floor(n));return [Math.floor(n/3600),Math.floor(n%3600/60),n%60].map(v=>String(v).padStart(2,"0")).join(":")};
+const stamp=v=>v?new Date(v).toLocaleString("de-CH",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false}):"–";
+function render(){
+data.sort((a,b)=>Date.parse(b.start)-Date.parse(a.start));
+const done=data.filter(r=>r.end), ds=done.map(secs), sum=ds.reduce((a,b)=>a+b,0), active=data.find(r=>!r.end);
+$("count").textContent=done.length;$("total").textContent=Math.floor(sum/60)+" min";
+$("longest").textContent=ds.length?dur(Math.max(...ds)):"–";$("average").textContent=ds.length?dur(sum/ds.length):"–";
+$("start").disabled=!!active;$("stop").disabled=!active;$("state").textContent=active?"Gestartet: "+stamp(active.start):"Keine Sitzung aktiv";
+if(timer)clearInterval(timer);
+const tick=()=>{$("timer").textContent=active?dur(secs(active)):"00:00:00"};tick();if(active)timer=setInterval(tick,1000);
+const body=$("rows");body.replaceChildren();
+if(!data.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=4;td.className="empty";td.textContent="Noch keine Einträge.";tr.append(td);body.append(tr);return}
+data.forEach((r,i)=>{const tr=document.createElement("tr");[data.length-i,stamp(r.start),stamp(r.end),dur(secs(r))].forEach(v=>{const td=document.createElement("td");td.textContent=v;tr.append(td)});body.append(tr)});
+}
+$("start").onclick=()=>{if(data.some(r=>!r.end))return;data.push({start:new Date().toISOString(),end:null});save();render()};
+$("stop").onclick=()=>{const r=data.find(v=>!v.end);if(!r)return;r.end=new Date().toISOString();save();render()};
+$("export").onclick=()=>{const lines=[["Nr","Start ISO","Ende ISO","Dauer Sekunden"],...data.map((r,i)=>[data.length-i,r.start,r.end||"",secs(r)])];const csv="\uFEFF"+lines.map(a=>a.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(";")).join("\r\n");const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="session-tracker-export.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+$("clear").onclick=()=>{if(confirm("Wirklich alle Sitzungen löschen? Dies kann nicht rückgängig gemacht werden.")){data=[];save();render()}};
+render();
+})();
+</script>
+</body></html>
